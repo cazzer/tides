@@ -4,9 +4,9 @@
 //
 // Time is pinned to 2026-03-20 19:00 UTC (equinox, local noon at the Grand
 // Canyon) with static weather, so runs see the same sky and no forecast
-// fetches. Ship and close-zoom poses also run at quality=high in the default
-// pose set: only that tier streams surface tiles, and on the low tier (the
-// phone's auto tier) the ship parks on the shell floor, so 'sea' and 'land'
+// fetches. Tier 'auto' is the page's own default, high. Ship and close-zoom
+// poses also run at quality=low in the default pose set: that tier streams no
+// surface tiles and the ship parks on the shell floor, so 'sea' and 'land'
 // differ only at high.
 
 export const COMMON_PARAMS = { t: '2026-03-20T19:00:00Z', weather: 'static' }
@@ -115,7 +115,7 @@ export const POSES = [
     setup: mainPose({ lat: 36.1, lon: -112.1, km: 100, tilt: 30 }),
     // Streamed tiles take 15-20 s to load at low altitude.
     settleMs: 22000,
-    tiers: ['auto', 'high'],
+    tiers: ['auto', 'low'],
   },
   {
     id: 'ship-sea',
@@ -123,7 +123,7 @@ export const POSES = [
     params: { ship: '1' },
     setup: shipPose({ lat: 20, lon: -130, km: 3, heading: 0, pitch: -8 }),
     settleMs: 22000,
-    tiers: ['auto', 'high'],
+    tiers: ['auto', 'low'],
   },
   {
     id: 'ship-land',
@@ -131,7 +131,7 @@ export const POSES = [
     params: { ship: '1' },
     setup: shipPose({ lat: 36.1, lon: -112.1, km: 4, heading: 90, pitch: -10 }),
     settleMs: 22000,
-    tiers: ['auto', 'high'],
+    tiers: ['auto', 'low'],
   },
   {
     // Asked for by the perf-audit stream: at phone size on desktop the aurora
@@ -143,7 +143,7 @@ export const POSES = [
     params: { focus: 'earth' },
     setup: mainPose({ lat: 66, lon: 20, km: 300, tilt: 70 }),
     settleMs: 15000,
-    tiers: ['auto', 'high'],
+    tiers: ['auto', 'low'],
   },
   // The poses below are the sprint's fixes' own (tides-0oi.3, .4, .10), for
   // before/after runs; `extra` keeps them out of the default baseline set,

@@ -30,7 +30,7 @@ import DockToggle from './DockToggle'
 import { opensDownOnPhone, phoneDock, useDockDisclosure } from './dock-disclosure'
 import { Credits } from './Credits'
 import { CloudsShown } from './CloudsShown'
-import { qualityTier, savedQualityChoice, saveQualityChoice, type QualityChoice } from './quality'
+import { qualityTier, savedQualityChoice, saveQualityChoice, type QualityTier } from './quality'
 
 const FOCUS_OPTIONS: {
   value: CameraFocus
@@ -188,8 +188,7 @@ const CONSTELLATIONS_OPTIONS: { value: 'off' | 'lines' | 'art'; label: string }[
   { value: 'art', label: 'Lines + art' },
 ]
 
-const QUALITY_OPTIONS: { value: QualityChoice; label: string }[] = [
-  { value: 'auto', label: 'Auto' },
+const QUALITY_OPTIONS: { value: QualityTier; label: string }[] = [
   { value: 'low', label: 'Low' },
   { value: 'high', label: 'High' },
 ]
@@ -363,14 +362,14 @@ function SettingsDialog({
             value={QUALITY_CHOICE}
             options={QUALITY_OPTIONS}
             onChange={(value) => {
-              // The tier is read once at load; a choice that didn't save stays on Auto.
+              // The tier is read once at load; a choice that didn't save stays as it was.
               if (saveQualityChoice(value)) window.location.reload()
             }}
           />
           <SettingHint id={qualityHintId}>
             Now {QUALITY_TIER === 'low' ? 'Low' : 'High'}
-            {QUALITY_FROM_URL ? ', set by ?quality in the URL' : ''}. Auto
-            picks Low on phones and tablets. Changing it reloads the page.
+            {QUALITY_FROM_URL ? ', set by ?quality in the URL' : ''}. Try Low
+            if the page runs slowly or reloads itself. Changing it reloads the page.
           </SettingHint>
         </SettingGroup>
         {/* Not a form control, so a section with a heading in the legend's look. */}

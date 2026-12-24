@@ -113,9 +113,9 @@ function getInitialWeatherSource(): WeatherSource {
 }
 
 function getInitialLayout(): Layout {
-  if (typeof window === 'undefined') return 'triple'
+  if (typeof window === 'undefined') return 'single'
   const layout = new URLSearchParams(window.location.search).get('layout')
-  return layout === 'single' ? 'single' : 'triple'
+  return layout === 'triple' ? 'triple' : 'single'
 }
 
 function getInitialShowPlanets(): boolean {

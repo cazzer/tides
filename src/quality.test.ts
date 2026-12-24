@@ -1,34 +1,35 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isTouchDevice, resolveFlightTextureCap, resolveQualityTier, savedQualityChoice, saveQualityChoice } from './quality'
+import { isTouchDevice, qualityTier, resolveFlightTextureCap, resolveQualityTier, savedQualityChoice, saveQualityChoice } from './quality'
 
 const DESKTOP = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36'
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Mobile Safari/537.36'
 
 describe('resolveQualityTier', () => {
-  it('is high on desktop and low on phones', () => {
-    expect(resolveQualityTier('', DESKTOP)).toBe('high')
-    expect(resolveQualityTier('', IPHONE)).toBe('low')
-    expect(resolveQualityTier('', ANDROID)).toBe('low')
+  it('is high by default, whatever ?quality it does not know', () => {
+    expect(resolveQualityTier('')).toBe('high')
+    expect(resolveQualityTier('?quality=ultra')).toBe('high')
+    expect(resolveQualityTier('?quality=')).toBe('high')
   })
 
-  it('takes ?quality over the user agent', () => {
-    expect(resolveQualityTier('?quality=low', DESKTOP)).toBe('low')
-    expect(resolveQualityTier('?ship=1&quality=high', IPHONE)).toBe('high')
+  it('takes the URL over the saved choice, and the saved choice over the default', () => {
+    expect(resolveQualityTier('', 'low')).toBe('low')
+    expect(resolveQualityTier('', 'high')).toBe('high')
+    expect(resolveQualityTier('', 'junk')).toBe('high')
+    expect(resolveQualityTier('?quality=low', 'high')).toBe('low')
+    expect(resolveQualityTier('?ship=1&quality=high', 'low')).toBe('high')
+  })
+})
+
+describe("the page's tier", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
-  it('ignores an unknown ?quality', () => {
-    expect(resolveQualityTier('?quality=ultra', DESKTOP)).toBe('high')
-    expect(resolveQualityTier('?quality=', IPHONE)).toBe('low')
-  })
-
-  it('takes the URL over the saved choice, and the saved choice over the device', () => {
-    expect(resolveQualityTier('', IPHONE, 'high')).toBe('high')
-    expect(resolveQualityTier('', DESKTOP, 'low')).toBe('low')
-    expect(resolveQualityTier('?quality=low', DESKTOP, 'high')).toBe('low')
-    expect(resolveQualityTier('?quality=high', IPHONE, 'low')).toBe('high')
-    expect(resolveQualityTier('', IPHONE, 'auto')).toBe('low')
-    expect(resolveQualityTier('', DESKTOP, 'junk')).toBe('high')
+  it.each([DESKTOP, IPHONE, ANDROID])('is high on a first visit from %s', (userAgent) => {
+    vi.stubGlobal('window', { location: { search: '' } })
+    vi.stubGlobal('navigator', { userAgent, maxTouchPoints: 5 })
+    expect(qualityTier()).toBe('high')
   })
 })
 
@@ -51,16 +52,16 @@ describe('the saved quality choice', () => {
     }
   }
 
-  it('round-trips, and auto clears it', () => {
+  it('round-trips, high when none is saved', () => {
     vi.stubGlobal('localStorage', memoryStorage())
-    expect(savedQualityChoice()).toBe('auto')
+    expect(savedQualityChoice()).toBe('high')
     expect(saveQualityChoice('low')).toBe(true)
     expect(savedQualityChoice()).toBe('low')
-    expect(saveQualityChoice('auto')).toBe(true)
-    expect(savedQualityChoice()).toBe('auto')
+    expect(saveQualityChoice('high')).toBe(true)
+    expect(savedQualityChoice()).toBe('high')
   })
 
-  it('falls back to auto when storage throws', () => {
+  it('falls back to high when storage throws', () => {
     const throwing = memoryStorage()
     throwing.getItem = () => {
       throw new Error('SecurityError')
@@ -69,8 +70,8 @@ describe('the saved quality choice', () => {
       throw new Error('QuotaExceededError')
     }
     vi.stubGlobal('localStorage', throwing)
-    expect(saveQualityChoice('high')).toBe(false)
-    expect(savedQualityChoice()).toBe('auto')
+    expect(saveQualityChoice('low')).toBe(false)
+    expect(savedQualityChoice()).toBe('high')
   })
 })
 

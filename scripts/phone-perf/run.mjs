@@ -3,7 +3,7 @@
 // desktop Chrome with phone emulation. See README.md for the knobs.
 //
 //   npm run perf:phone                        # the phone over adb
-//   TARGET=desktop npm run perf:phone         # desktop Chrome, 390x844 @3, low tier
+//   TARGET=desktop npm run perf:phone         # desktop Chrome, 390x844 @3
 //   BUILDS=before=../a,after=../b npm run perf:phone   # A/B two source trees, interleaved
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'

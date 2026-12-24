@@ -85,18 +85,19 @@ No dependencies beyond Node 22 (built-in WebSocket) and `adb` on the PATH.
 
 ## Poses (`poses.mjs`)
 
-Time is 2026-03-20 19:00 UTC with static weather. Poses marked *+high* also
-run at `?quality=high`: phones auto-select the low tier (by user agent),
-which has no surface tiles and keeps the ship above the shells (~450 km), so
-the high pass shows what a phone pays for the high tier's look.
+Time is 2026-03-20 19:00 UTC with static weather. Tier *auto* is
+the page's own default, high on every device. Poses marked *+low* also run at
+`?quality=low`, the Settings choice for slow devices, which has no surface
+tiles and keeps the ship above the shells (~450 km), so the pair shows what a
+phone pays for the high tier's look.
 
 | id | what | tiers |
 |---|---|---|
 | system | default system view (the opening move is waited out) | auto |
-| earth-100km | close zoom 100 km over the Grand Canyon, 30° tilt | auto +high |
-| ship-sea | ship at 3 km over the Pacific (20N 130W) | auto +high |
-| ship-land | ship at 4 km over the Grand Canyon | auto +high |
-| aurora-night | close zoom 300 km at 66N 20E at night, looking north across the oval | auto +high |
+| earth-100km | close zoom 100 km over the Grand Canyon, 30° tilt | auto +low |
+| ship-sea | ship at 3 km over the Pacific (20N 130W) | auto +low |
+| ship-land | ship at 4 km over the Grand Canyon | auto +low |
+| aurora-night | close zoom 300 km at 66N 20E at night, looking north across the oval | auto +low |
 | seasons | seasons tour, step 1 (June solstice), step clock replayed before timing | auto |
 | solar-eclipse | solar eclipse tour, step 0, step clock replayed before timing | auto |
 
@@ -111,7 +112,7 @@ Extra poses, run only when `POSES` names them (the sprint fixes' own poses):
 | system-touch | the system view in use: a pointermove on each side panel every 5 s and x3600 for 10 s of every 30, through sampling, trace and profile (stopped before the replay); use DURATION_MS=30000 and TRACE_MS=30000 so each window sees the whole cycle | tides-0oi.18 |
 | cold-start | the system view loaded with the HTTP cache cleared: first frame, first frame after the loader leaves (first interactive), long tasks (longest, before/after the loader, total) and the longest frame in the 6 s after; the GPU's disk shader cache is not reachable over CDP and stays warm | tides-0oi.6 |
 
-`POSES` filters by id; `TIERS=auto,high` forces tiers on every pose.
+`POSES` filters by id; `TIERS=auto,low` forces tiers on every pose.
 `PARAMS='dprctl=systemMax:3'` adds a query string to every pose URL, set
 last so it overrides the common and pose params. When the page exposes
 `window.__dprctl.changes` (the low tier's dpr controller, tides-0oi.13), each

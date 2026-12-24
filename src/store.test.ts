@@ -198,6 +198,25 @@ describe('parseConstellations', () => {
   })
 })
 
+describe('the layout', () => {
+  it.each([
+    ['', 'single'],
+    ['?layout=single', 'single'],
+    ['?layout=triple', 'triple'],
+    ['?layout=quad', 'single'],
+  ])('starts from %j as %s', async (search, layout) => {
+    vi.resetModules()
+    vi.stubGlobal('window', { location: { search } })
+    try {
+      const { useStore: fresh } = await import('./store')
+      expect(fresh.getState().layout).toBe(layout)
+    } finally {
+      vi.unstubAllGlobals()
+      vi.resetModules()
+    }
+  })
+})
+
 describe('ship mode', () => {
   it('forces planets on at 1× and restores the view on exit', () => {
     useStore.setState({
