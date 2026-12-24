@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useLoader } from '@react-three/fiber'
-import { meshBounds, useTexture } from '@react-three/drei'
+import { useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import { composePatches, useEclipseShadow } from './eclipseShadow'
 import { moonDetailPatch } from './moonDetail'
@@ -8,6 +8,7 @@ import { isLowQuality } from '../quality'
 import { MOON_ALBEDO } from '../lighting'
 import { useSizedBodySphere } from '../ship/limb-detail'
 import { GlowOccluder } from './glow/GlowOccluder'
+import { sphereRaycast } from './sphere-pick'
 
 const MOON_COLOR = new THREE.Color().setScalar(MOON_ALBEDO)
 
@@ -35,7 +36,7 @@ export default function MoonRenderer({ diameter, texture }: MoonRendererProps) {
       <mesh
         ref={meshRef}
         geometry={geometry}
-        raycast={meshBounds}
+        raycast={sphereRaycast}
       >
         <meshPhongMaterial
           {...patch}

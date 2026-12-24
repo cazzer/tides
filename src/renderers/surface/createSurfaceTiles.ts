@@ -263,7 +263,7 @@ export function createSurfaceTiles({
   // tides-tvr.7.7).
   tiles.group.userData.warmup = false
 
-  // Earth's mesh takes pointer events (OrbitingBody's onPointerDown), and R3F
+  // Earth's mesh takes pointer events (OrbitingBody's onClick), and R3F
   // raycasts its children too: the group's own raycast would hit-test every
   // loaded tile against a CPU-displaced copy of its mesh on each pointer
   // event. Returning false skips the tiles and everything under them, which

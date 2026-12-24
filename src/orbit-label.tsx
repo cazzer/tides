@@ -187,7 +187,15 @@ export function OrbitLabel({
             ref={clockTextRef}
             visible={!inDemo}
             userData-focus="clock"
-            onClick={inDemo ? undefined : handleFocus}
+            // Stops here, or a body behind the text would take the focus after it.
+            onClick={
+              inDemo
+                ? undefined
+                : (event) => {
+                    event.stopPropagation()
+                    handleFocus(event)
+                  }
+            }
             material={labelMaterial}
             scale={[2, 2, 2]}
             color="white" // default

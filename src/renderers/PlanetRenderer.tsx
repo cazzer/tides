@@ -11,7 +11,6 @@
 // Each material is built once per shader variant (which textures, whether
 // the rings shadow the globe); props only change uniform values.
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { meshBounds } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Planet } from '../planets'
@@ -43,6 +42,7 @@ import ringVertex from '../shaders/ring/vertex.glsl'
 import ringFragment from '../shaders/ring/fragment.frag'
 import { useBodySphere } from '../ship/limb-detail'
 import { GlowOccluder } from './glow/GlowOccluder'
+import { sphereRaycast } from './sphere-pick'
 import { eyeNearBody, pickShellFaces } from './earth-shells'
 import { deckDayLight, deckFade, deckInside, deckLayerLight, deckLayerShow, deckSunElevation, type DeckProfile } from '../cloud-deck'
 
@@ -224,7 +224,7 @@ function SurfaceMesh({
       <mesh
         geometry={geometry}
         material={material}
-        raycast={meshBounds}
+        raycast={sphereRaycast}
         onBeforeRender={onBeforeRender}
       />
       {/* Hides the glow behind it, a planet across the Sun (tides-64u.3). */}

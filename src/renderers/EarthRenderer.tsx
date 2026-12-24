@@ -1,5 +1,5 @@
 import { useLoader, useFrame, useThree } from '@react-three/fiber'
-import { meshBounds, useTexture } from '@react-three/drei'
+import { useTexture } from '@react-three/drei'
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useStore } from '../store'
@@ -71,6 +71,7 @@ import earthHorizonTrueUrl from '../assets/earth-horizon-1k-true.bin?url'
 import { HORIZON_TRUE_CURVE_RELIEF, horizonCurveRelief } from '../earth-horizon'
 import { RELIEF } from '../relief'
 import { EarthGlow } from './glow/EarthGlow'
+import { sphereRaycast } from './sphere-pick'
 import LightningRenderer from './LightningRenderer'
 
 // The horizon map whose curvature is exact nearer the page's relief
@@ -446,7 +447,7 @@ export default function EarthRenderer({
       <mesh
         ref={groundRef}
         geometry={groundSphere}
-        raycast={meshBounds}
+        raycast={sphereRaycast}
         userData={{ warmProbes: groundWarmProbes }}
         onBeforeRender={(renderer, _scene, camera, geometry, material) => {
           setGroundDisplacement(displacement, groundTexture, groundRef.current, renderer, camera, geometry, diameter)
@@ -494,7 +495,7 @@ export default function EarthRenderer({
         ref={cloudRef}
         visible={!hideClouds}
         geometry={cloudSphere}
-        raycast={meshBounds}
+        raycast={sphereRaycast}
         material={clouds.material}
       />
 

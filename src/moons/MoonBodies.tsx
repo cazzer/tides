@@ -189,7 +189,7 @@ function stepMoonMaps(
 }
 
 export const MoonBodies: FC<MoonBodiesProps> = ({ distanceScale, interactive }) => {
-  const { handleFocus } = useCamera() as { handleFocus: ((event: ThreeEvent<PointerEvent>) => void) | null }
+  const { handleFocus } = useCamera() as { handleFocus: ((event: ThreeEvent<MouseEvent>) => void) | null }
   const setPlanet = useStore((s) => s.setPlanet)
   const limbMoon = useLimbBodyAmong(isMoonKey)
   const wantsLimb = useWantsLimbSphere(
@@ -340,7 +340,7 @@ export const MoonBodies: FC<MoonBodiesProps> = ({ distanceScale, interactive }) 
     }
   })
 
-  const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
+  const onClick = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation()
     if (interactive) handleFocus?.(event)
   }
@@ -357,7 +357,7 @@ export const MoonBodies: FC<MoonBodiesProps> = ({ distanceScale, interactive }) 
           userData={looks[i].userData}
           raycast={moonRaycast}
           onBeforeRender={looks[i].onBeforeRender}
-          onPointerDown={onPointerDown}
+          onClick={onClick}
         />
       ))}
     </>

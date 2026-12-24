@@ -76,6 +76,7 @@ import { reversedFloatDepth } from './renderers/depth-precision'
 import { shellGap, shipNearFloor } from './ship/ship-session'
 import { EARTH_SHELL_RADII } from './ship/ship-bodies'
 import { watchCamera } from './exit-watch'
+import { listenForTaps, type TapTracker } from './tap'
 
 const CameraContext = createContext({
   handleFocus: null,
@@ -681,9 +682,18 @@ export const CameraProvider = ({ children }: { children: any }) => {
   useEyeDistance(cameraFocus, connected || canvas, anchor.current, outsideMoveRef)
   useMainNearFar()
 
-  // Handle focus: update store (and thus dropdown) when a known body is clicked.
+  const taps = useRef<TapTracker | null>(null)
+  useEffect(() => {
+    const tracker = listenForTaps(window)
+    taps.current = tracker
+    return () => tracker.dispose()
+  }, [])
+
+  // Handle focus: update store (and thus dropdown) when a known body is tapped.
+  // For onClick: a click also ends a drag or a pinch, which keep the focus.
   const handleFocus = useCallback(
     (event: any) => {
+      if (!taps.current?.isTap(event.nativeEvent)) return
       const object = event.intersection?.object ?? event.object
       const instanceId = event.instanceId
       const focus = getFocusForObject(object)
