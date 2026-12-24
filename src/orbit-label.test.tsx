@@ -57,7 +57,7 @@ describe('OrbitLabel in a demo', () => {
     const monthTexts = texts.filter((t) => t !== clock)
     expect(monthTexts).toHaveLength(12)
     expect(new Set(monthTexts.map((t) => t.visible)).size).toBe(1)
-    return { clock: clock.visible, clickable: clock.onClick !== undefined, months: monthTexts[0].visible }
+    return { clock: clock.visible, clickable: clock.onPointerDown !== undefined, months: monthTexts[0].visible }
   }
 
   // The caption's clock is the only one (tides-zec.15).

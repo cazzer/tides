@@ -63,6 +63,20 @@ describe('sphereRaycast', () => {
     expect(pick([108, 0, 0], [100, 5, 0], [earth])).toEqual([])
   })
 
+  it('hits nothing when the mesh or an ancestor is hidden', () => {
+    const hidden = body('hidden', 0.5, [110, 0, 0])
+    hidden.visible = false
+    expect(pick([130, 0, 0], [100, 0, 0], [hidden, earth])).toEqual(['earth'])
+
+    const group = new THREE.Group()
+    const child = body('child', 0.5, [110, 0, 0])
+    group.add(child)
+    group.visible = false
+    expect(pick([130, 0, 0], [100, 0, 0], [child, earth])).toEqual(['earth'])
+    group.visible = true
+    expect(pick([130, 0, 0], [100, 0, 0], [child, earth])[0]).toBe('child')
+  })
+
   it("honours the raycaster's near and far", () => {
     expect(pick([108, 0, 0], [100, 0, 0], [earth], 5)).toEqual([])
     expect(pick([108, 0, 0], [100, 0, 0], [earth], Infinity, 7)).toEqual([])

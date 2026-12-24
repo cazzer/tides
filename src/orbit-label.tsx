@@ -188,7 +188,7 @@ export function OrbitLabel({
             visible={!inDemo}
             userData-focus="clock"
             // Stops here, or a body behind the text would take the focus after it.
-            onClick={
+            onPointerDown={
               inDemo
                 ? undefined
                 : (event) => {

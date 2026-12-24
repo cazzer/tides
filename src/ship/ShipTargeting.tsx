@@ -5,6 +5,7 @@ import { useStore } from '../store'
 import { createShipBodies, updateShipBodies, updateShipBody } from './ship-bodies'
 import { SURFACE_TILES_ON } from '../surface'
 import { fineGroundDepth } from './ship-session'
+import { TAP_SLOP_PX } from '../tap'
 import { reversedFloatDepth } from '../renderers/depth-precision'
 import { createShipRanges, measureRanges, trueBodies, type TrueBodies } from './ship-distances'
 import { getShipTarget, setShipTarget, shipTelemetry } from './ship-telemetry'
@@ -32,8 +33,6 @@ const BODY_REFRESH_MS = 250
 // True positions move tens of km a second; the ranges they give are only
 // as good as the scene's compression anyway.
 const TRUTH_REFRESH_MS = 10_000
-// A press that moves further than this is a drag (steering), not a tap.
-const TAP_SLOP_PX = 8
 // The marker brackets a body this much wider than its disc, and no smaller.
 const MARKER_PAD_PX = 10
 const MARKER_MIN_PX = 28

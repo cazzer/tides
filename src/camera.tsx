@@ -689,19 +689,20 @@ export const CameraProvider = ({ children }: { children: any }) => {
     return () => tracker.dispose()
   }, [])
 
-  // Handle focus: update store (and thus dropdown) when a known body is tapped.
-  // For onClick: a click also ends a drag or a pinch, which keep the focus.
+  // For a body's or label's onPointerDown: focus what was pressed (the store,
+  // and thus the dropdown) if the press ends as a tap (tap.ts).
   const handleFocus = useCallback(
     (event: any) => {
-      if (!taps.current?.isTap(event.nativeEvent)) return
       const object = event.intersection?.object ?? event.object
       const instanceId = event.instanceId
-      const focus = getFocusForObject(object)
-      if (focus) {
-        setCameraFocus(focus)
-      }
-      focusedObject.current =
-        instanceId !== undefined ? { object, instanceId } : { object }
+      taps.current?.pick(event.pointerId, () => {
+        const focus = getFocusForObject(object)
+        if (focus) {
+          setCameraFocus(focus)
+        }
+        focusedObject.current =
+          instanceId !== undefined ? { object, instanceId } : { object }
+      })
     },
     [setCameraFocus]
   )

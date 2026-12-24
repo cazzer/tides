@@ -12,12 +12,16 @@ const hit = new THREE.Vector3()
  * A mesh raycast (assign to Mesh.raycast) that hits the near side of the
  * geometry's bounding sphere. From inside the sphere it hits nothing: under
  * Earth's cloud shell, its far side would take taps meant for the open sky.
+ * Nor when hidden, itself or an ancestor (a demo's hidden Moon): three's
+ * raycaster ignores `visible`.
  */
 export function sphereRaycast(
   this: THREE.Mesh,
   raycaster: THREE.Raycaster,
   intersects: THREE.Intersection[]
 ): void {
+  if (!this.visible) return
+  for (let o = this.parent; o; o = o.parent) if (!o.visible) return
   if (!this.geometry.boundingSphere) this.geometry.computeBoundingSphere()
   sphere.copy(this.geometry.boundingSphere!).applyMatrix4(this.matrixWorld)
   if (sphere.containsPoint(raycaster.ray.origin)) return

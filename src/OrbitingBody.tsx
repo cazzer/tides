@@ -147,7 +147,7 @@ export default forwardRef<THREE.Mesh, OrbitingBodyProps>(function OrbitingBody(
     }
   })
 
-  const onClick = (event) => {
+  const onPointerDown = (event) => {
     event.stopPropagation()
     if (interactive) {
       handleFocus(event)
@@ -161,7 +161,7 @@ export default forwardRef<THREE.Mesh, OrbitingBodyProps>(function OrbitingBody(
         receiveShadow
         position={[0, 0, 0]}
         rotation={[degreesToRadians(axialTilt), 0, 0]}
-        onClick={onClick}
+        onPointerDown={onPointerDown}
         // @ts-ignore
         ref={ref}
       >
@@ -169,7 +169,7 @@ export default forwardRef<THREE.Mesh, OrbitingBodyProps>(function OrbitingBody(
         {storeLabel === 'earth' && (
           <mesh
             ref={surfaceCameraContainerRef}
-            onClick={onClick}
+            onPointerDown={onPointerDown}
           >
             <PerspectiveCamera
               fov={SURFACE_FOV}
