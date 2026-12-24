@@ -23,6 +23,7 @@ import { ovationFeed } from './ovationFeed'
 import { auroraCurtain, CURTAIN_ROWS, CURTAIN_WIDTH } from './auroraCurtain'
 import { AURORA_GAIN } from '../lighting'
 import { isLowQuality } from '../quality'
+import { auroraHiddenFrom } from './aurora-cull'
 import { GLOW_LAYER } from './glow/glow'
 import { GLOW_ORDER, useGlowOn, useGlowSource } from './glow/glowSources'
 import shellVertex from '../shaders/shell/vertex.glsl'
@@ -83,6 +84,16 @@ function ease(delta: number, seconds: number) {
 }
 
 const noRaycast = () => null
+
+// A shell's draw for a camera it can add nothing to (aurora-cull.ts) is
+// emptied: onBeforeRender runs once three has already listed the mesh, so
+// the draw can't be skipped, but three reads the range after it. The caps
+// are shared with the glow's copies, so each draw puts the whole range back.
+function drawIfSeen(mesh: THREE.Mesh, shader: THREE.Material, camera: THREE.Camera, geometry: THREE.BufferGeometry) {
+  const hidden = auroraHiddenFrom(mesh, camera, (shader as THREE.ShaderMaterial).uniforms as Parameters<typeof auroraHiddenFrom>[2])
+  geometry.setDrawRange(0, hidden ? 0 : Infinity)
+}
+const drawWhole: THREE.Object3D['onAfterRender'] = (_renderer, _scene, _camera, geometry) => geometry.setDrawRange(0, Infinity)
 
 const LOW_QUALITY = isLowQuality()
 
@@ -253,15 +264,17 @@ export default function AuroraRenderer({ radius }: AuroraRendererProps) {
   const glowGroup = useRef<THREE.Group>(null)
   const glowBand = useRef<THREE.Mesh>(null)
   useGlowSource(glowGroup, GLOW_ORDER.additive)
-  const pickGlowFaces: THREE.Object3D['onBeforeRender'] = (_renderer, _scene, camera, _geometry, shader) => {
+  const pickGlowFaces: THREE.Object3D['onBeforeRender'] = (_renderer, _scene, camera, geometry, shader) => {
     pickShellFaces(mesh.current!, shader, camera)
     setGain(shader, AURORA_GAIN * AURORA_GLOW_GAIN)
+    drawIfSeen(mesh.current!, shader, camera, geometry)
   }
 
   // The meshes share the material and the Earth's frame.
-  const pickFaces: THREE.Object3D['onBeforeRender'] = (_renderer, _scene, camera, _geometry, shader) => {
+  const pickFaces: THREE.Object3D['onBeforeRender'] = (_renderer, _scene, camera, geometry, shader) => {
     pickShellFaces(mesh.current!, shader, camera)
     setGain(shader, AURORA_GAIN)
+    drawIfSeen(mesh.current!, shader, camera, geometry)
   }
 
   return (
@@ -273,6 +286,7 @@ export default function AuroraRenderer({ radius }: AuroraRendererProps) {
         renderOrder={AURORA_RENDER_ORDER}
         raycast={noRaycast}
         onBeforeRender={pickFaces}
+        onAfterRender={drawWhole}
       />
       <mesh
         geometry={south}
@@ -280,6 +294,7 @@ export default function AuroraRenderer({ radius }: AuroraRendererProps) {
         renderOrder={AURORA_RENDER_ORDER}
         raycast={noRaycast}
         onBeforeRender={pickFaces}
+        onAfterRender={drawWhole}
       />
       <mesh
         ref={bandMesh}
@@ -289,6 +304,7 @@ export default function AuroraRenderer({ radius }: AuroraRendererProps) {
         renderOrder={AURORA_RENDER_ORDER}
         raycast={noRaycast}
         onBeforeRender={pickFaces}
+        onAfterRender={drawWhole}
       />
       {glowMaterial && (
         <group ref={glowGroup}>
@@ -302,6 +318,7 @@ export default function AuroraRenderer({ radius }: AuroraRendererProps) {
               visible={i !== 2}
               raycast={noRaycast}
               onBeforeRender={pickGlowFaces}
+              onAfterRender={drawWhole}
             />
           ))}
         </group>
