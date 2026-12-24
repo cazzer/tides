@@ -5,10 +5,10 @@
 
 // Resident texture and renderbuffer memory by format (what is alive now:
 // re-uploads replace a level, deleteTexture frees it), plus the bytes
-// uploaded so far, and a passive GPU timer: when the app opens its own
-// TIME_ELAPSED queries (AdaptivePixelRatio on the high tier) the harness must
-// not nest one inside (INVALID_OPERATION), so it records the results the app
-// reads instead.
+// uploaded so far, and a passive GPU timer: were the app to open its own
+// TIME_ELAPSED queries (AdaptivePixelRatio's high tier did until
+// tides-kx6p.2) the harness must not nest one inside (INVALID_OPERATION), so
+// it would record the results the app reads instead.
 function init() {
   if (window.__pp) return
   const P = WebGL2RenderingContext.prototype

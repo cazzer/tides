@@ -244,7 +244,7 @@ export default function App() {
           <RenderDiagnostics />
           <ExitWatch />
           <DepthPrecisionProbe />
-          <AdaptivePixelRatio />
+          <AdaptivePixelRatio sceneReady={sceneReady} />
           <IdleRate sceneReady={sceneReady} />
           <View.Port />
         </RootCanvas>

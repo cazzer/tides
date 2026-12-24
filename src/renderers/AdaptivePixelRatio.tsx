@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { addAfterEffect, addEffect, useThree, type RootState } from '@react-three/fiber'
 import {
   createPacedDprState,
@@ -76,14 +76,21 @@ export function dprControllerMode(config: PacedDprConfig | null): DprControllerM
  * effect calls root.configure() on every render, which would put a bare
  * setDpr back to [1, 2].
  */
-export function AdaptivePixelRatio(): null {
+export function AdaptivePixelRatio({ sceneReady }: { sceneReady: boolean }): null {
   const get = useThree((s) => s.get)
+  const ready = useRef(sceneReady)
   useEffect(() => {
-    const defaults = pacedDprDefaults(isLowQuality())
+    ready.current = sceneReady
+  }, [sceneReady])
+  useEffect(() => {
+    const low = isLowQuality()
+    const defaults = pacedDprDefaults(low)
     const config = parsePacedDprConfig(window.location.search, undefined, defaults)
     const mode = dprControllerMode(config)
     window.__dprctl = config ? { config, mode, state: null, changes: [] } : undefined
-    if (mode === 'paced') return runPaced(get, config ?? defaults)
+    // The high tier judges no frame of the load (compiles, uploads, the
+    // opening): their misses took 2x to 1.25 before anything showed.
+    if (mode === 'paced') return runPaced(get, config ?? defaults, low ? undefined : () => ready.current)
     return config?.fixed != null ? runFixed(get, config.fixed) : undefined
   }, [get])
   return null
@@ -106,9 +113,11 @@ function runFixed(get: GetRoot, dpr: number): () => void {
 /**
  * The controller: each frame's rAF interval and the CPU time of
  * the frame before it (from the global before-effect to the after-effect,
- * around every root's and View's useFrame and draws) go to stepPacedDpr.
+ * around every root's and View's useFrame and draws) go to stepPacedDpr,
+ * once `started` says so: no frame before that is judged, and the first
+ * one after starts the intervals afresh.
  */
-export function runPaced(get: GetRoot, config: PacedDprConfig): () => void {
+export function runPaced(get: GetRoot, config: PacedDprConfig, started: () => boolean = () => true): () => void {
   // At the highest ceiling: the first frame's view snaps it under its own (on the low tier, the system view at the display's ratio).
   const state = createPacedDprState(window.devicePixelRatio, pacedStartDpr(window.devicePixelRatio, config), config)
   const debug = window.__dprctl
@@ -122,6 +131,7 @@ export function runPaced(get: GetRoot, config: PacedDprConfig): () => void {
 
   const unsubscribeBefore = addEffect((timestamp) => {
     const startedAt = performance.now()
+    if (!started()) return
     if (lastAt != null) {
       const before = state.last
       sample.at = timestamp

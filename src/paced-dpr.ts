@@ -1,8 +1,8 @@
 // Paced pixel ratio (tides-0oi.13), first the low tier's and since
-// tides-kx6p.2 the high tier's too (HIGH_TIER_PACED_DPR_CONFIG). Phones have
-// no GPU timer (no EXT_disjoint_timer_query on the Adreno 660), nor Safari
-// or Firefox, and where there is one its reading counts the wait behind the
-// frame before (adaptive-dpr.ts), so this reads the rAF interval instead: a frame that fits the frame budget (1000 / targetHz)
+// tides-kx6p.2 the high tier's too (HIGH_TIER_PACED_DPR_CONFIG). Phones,
+// Safari and Firefox have no GPU timer (EXT_disjoint_timer_query), and where
+// there is one its reading counts the wait behind the frame before
+// (adaptive-dpr.ts), so this reads the rAF interval instead: a frame that fits the frame budget (1000 / targetHz)
 // arrives within it, one that doesn't arrives a vsync or more later. The S21
 // baseline (tides-0oi.1) has ~9 ms of headroom in the system view and none at
 // close zoom, so the system view climbs toward the display's ratio (3 on the
@@ -67,6 +67,8 @@ export interface PacedDprConfig {
    * dwell. A raise back that bounces doubles the hold, up to 4x.
    */
   thermalDwellMs: number
+  /** No CPU probe for this long after one that found real CPU work. */
+  cpuHoldMs: number
   /** Intervals ignored after a change or a gap: the resize and the first frames at a new size. */
   settleMs: number
   /**
@@ -104,6 +106,12 @@ export interface PacedDprConfig {
   fixed: number | null
   /** dprctl=off: no controller, R3F's default ratio. */
   off: boolean
+  /**
+   * A ratio at its ceiling follows the ceiling up when the display's ratio
+   * rises (the window moved to a sharper screen), instead of climbing there
+   * a level a dwell.
+   */
+  riseWithDisplay: boolean
 }
 
 export const DEFAULT_PACED_DPR_CONFIG: PacedDprConfig = {
@@ -121,6 +129,7 @@ export const DEFAULT_PACED_DPR_CONFIG: PacedDprConfig = {
   heatRise: 1.25,
   heatMs: 20000,
   thermalDwellMs: 60000,
+  cpuHoldMs: 60000,
   settleMs: 750,
   kindSettleMs: 1500,
   cpuProbeMs: 3000,
@@ -133,22 +142,40 @@ export const DEFAULT_PACED_DPR_CONFIG: PacedDprConfig = {
   otherMax: 2,
   fixed: null,
   off: false,
+  riseWithDisplay: false,
 }
 
 /**
  * The high tier's: the ceiling R3F gives a canvas (the display's ratio, at
  * most 2) in every view, down to 1 for a GPU that can't draw a close view
- * at more (tides-nlk: 31.8 ms at 2x was 8 ms at 1x). The rest as the low
- * tier's: a frame is judged by whether it arrived within 1/60 s.
+ * at more (tides-nlk: 31.8 ms at 2x was 8 ms at 1x). A frame is judged as
+ * the low tier's is, by whether it arrived within 1/60 s, but:
+ *
+ * - CPU time rising is never read as heat (heatRise). It is what zooming in
+ *   does here, as the tiles stream (2 to 3 ms), and a laptop's GPU doesn't
+ *   slow under a held view as the S21's does. So a level that has held gets
+ *   its one strike before a few scattered misses drop it.
+ * - A level a drop held off is tried again after 20 s, not 60
+ *   (thermalDwellMs): one close view's cost says little about the next's
+ *   (13 ms at 150 km, 11 ms at 15 km), and they share a level.
+ * - A window moved to a sharper display goes to its ratio at once
+ *   (riseWithDisplay), 1x to 2x being four dwells' climb.
  */
-export const HIGH_TIER_PACED_DPR_CONFIG: PacedDprConfig = { ...DEFAULT_PACED_DPR_CONFIG, floor: 1, systemMax: 2 }
+export const HIGH_TIER_PACED_DPR_CONFIG: PacedDprConfig = {
+  ...DEFAULT_PACED_DPR_CONFIG,
+  floor: 1,
+  systemMax: 2,
+  heatRise: Infinity,
+  thermalDwellMs: 20000,
+  riseWithDisplay: true,
+}
 
 /** The tier's config with no ?dprctl=. */
 export function pacedDprDefaults(low: boolean): PacedDprConfig {
   return low ? DEFAULT_PACED_DPR_CONFIG : HIGH_TIER_PACED_DPR_CONFIG
 }
 
-type NumericKey = Exclude<keyof PacedDprConfig, 'fixed' | 'off'>
+type NumericKey = Exclude<keyof PacedDprConfig, 'fixed' | 'off' | 'riseWithDisplay'>
 const INTEGER_KEYS = new Set(['minSamples', 'raiseMaxMisses', 'fastMinSamples'])
 
 /** What each dprctl key may be set to; out-of-range values are clamped. */
@@ -167,6 +194,7 @@ const RANGES: Record<NumericKey | 'fixed', [number, number]> = {
   heatRise: [1, 4],
   heatMs: [1000, 600000],
   thermalDwellMs: [0, 3600000],
+  cpuHoldMs: [0, 3600000],
   settleMs: [0, 10000],
   kindSettleMs: [0, 10000],
   cpuProbeMs: [500, 600000],
@@ -335,7 +363,7 @@ export interface PacedDprState {
   strikeAt: number | null
   /** The latest uncapped sample's time (it stands still under the idle cap, which only keeps a hold reading as settled). */
   now: number
-  /** No CPU probe before this (thermalDwellMs after one that didn't help). */
+  /** No CPU probe before this (cpuHoldMs after one that didn't help). */
   cpuHoldUntil: number
   /** The last change or event, for the log. */
   last: PacedDprChange | null
@@ -562,10 +590,11 @@ function upHeld(state: PacedDprState, levels: number[], index: number, at: numbe
 const DROP_REASONS: ReadonlySet<PacedDprChange['reason']> = new Set(['drop', 'fast', 'held', 'thermal', 'probe'])
 
 /**
- * The ratio the low tier starts at: the highest view ceiling, which the first
- * view snaps under its own. The system view starts at the display's ratio
- * (3 on the S21, ~1 ms and no frames there: tides-0oi.38) instead of climbing
- * from R3F's 2 for ~23 s; the other views start at their ceiling, 2, as before.
+ * The ratio a tier starts at: the highest view ceiling, which the first
+ * view snaps under its own. On the low tier the system view starts at the
+ * display's ratio (3 on the S21, ~1 ms and no frames there: tides-0oi.38)
+ * instead of climbing from R3F's 2 for ~23 s, and its other views at their
+ * ceiling, 2, as before; on the high tier every view's ceiling is the same.
  */
 export function pacedStartDpr(nativeDpr: number, config: PacedDprConfig = DEFAULT_PACED_DPR_CONFIG): number {
   return maxDpr(nativeDpr, Math.max(config.systemMax, config.otherMax))
@@ -649,8 +678,17 @@ export function stepPacedDpr(
   state.now = at
   const lagMs = Math.max(state.lastLagMs, sample.lagMs)
   state.lastLagMs = sample.lagMs
+  let rose = false
   if (kind !== state.levelsKind || sample.nativeDpr !== state.levelsNative) {
+    const was = state.levels[0]
     state.levels = levelsUnder(ceilingOf(kind, sample.nativeDpr, config), config)
+    // The same view on a sharper display, the ratio at its old ceiling.
+    rose =
+      config.riseWithDisplay &&
+      kind === state.kind &&
+      sample.nativeDpr > state.levelsNative &&
+      state.dpr >= was - EPS &&
+      state.levels[0] > state.dpr
     state.levelsKind = kind
     state.levelsNative = sample.nativeDpr
   }
@@ -687,9 +725,9 @@ export function stepPacedDpr(
     }
     return state
   }
-  const snapped = snap(levels, state.dpr)
+  const snapped = rose ? levels[0] : snap(levels, state.dpr)
   if (snapped !== state.dpr) {
-    // The display's ratio changed under the ceiling (another screen).
+    // The display's ratio changed (another screen): under the ceiling, or up with it.
     change(state, snapped, at, 'ceiling', config)
     return state
   }
@@ -733,7 +771,7 @@ export function stepPacedDpr(
     if (!shorter && !lighter) {
       // Real CPU work: back to the level, no probe for a while, and the
       // raise before it wasn't at fault.
-      state.cpuHoldUntil = at + config.thermalDwellMs
+      state.cpuHoldUntil = at + config.cpuHoldMs
       state.dwellMs = state.cpuProbeDwellMs
       change(state, from, at, 'cpu', config)
       return state

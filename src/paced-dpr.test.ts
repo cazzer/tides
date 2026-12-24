@@ -821,6 +821,75 @@ describe('the high tier (tides-kx6p.2)', () => {
     expect(gaps[gaps.length - 1]).toBeGreaterThan(config.dwellCapMs)
   })
 
+  // A burst of long frames now and then, as tiles upload: every 9th frame of each 3 s' first 1.5 s.
+  const bursts = (from: number, until: number, ms = 12) => {
+    let i = 0
+    return (dpr: number, at: number) => (at >= from && at < until && dpr === 2 && at % 3000 < 1500 && ++i % 9 === 0 ? 20 : ms)
+  }
+
+  it('does not read the CPU time of a zoom in as heat: a held level keeps its one strike', () => {
+    // 2 ms of CPU a frame, 3 ms from 40 s on as the tiles stream, and 0.35 s of scattered misses then.
+    const run = (config: PacedDprConfig) => {
+      const { state, clock, log } = high()
+      let i = 0
+      const gpu = (_dpr: number, at: number) => (at >= 45000 && at < 45350 && ++i % 2 === 0 ? 20 : 12)
+      sim(state, clock, log, { s: 60, kind: 'close', native: 2, cpu: (at) => (at < 41000 ? 2 : 3), gpu, config })
+      return { state, log }
+    }
+    const phone = run({ ...config, heatRise: DEFAULT_PACED_DPR_CONFIG.heatRise })
+    expect(phone.log.map((c) => c.reason)).toContain('thermal')
+    const desk = run(config)
+    expect(desk.state.dpr).toBe(2)
+    expect(desk.log.filter((c) => c.from !== c.to)).toEqual([])
+  })
+
+  it('tries a level again 20 s after a drop held it off, while a CPU probe still waits 60', () => {
+    expect(config.thermalDwellMs).toBe(20000)
+    expect(config.cpuHoldMs).toBe(DEFAULT_PACED_DPR_CONFIG.cpuHoldMs)
+    expect(DEFAULT_PACED_DPR_CONFIG.cpuHoldMs).toBe(DEFAULT_PACED_DPR_CONFIG.thermalDwellMs)
+    expect(parsePacedDprConfig('?dprctl=cpuHoldMs:5000', () => {}, config)).toEqual({ ...config, cpuHoldMs: 5000 })
+    // Misses that keep coming at a level that held: a strike, then a drop that holds 2x off.
+    const backAfter = (config: PacedDprConfig) => {
+      const { state, clock, log } = high()
+      sim(state, clock, log, { s: 180, kind: 'close', native: 2, gpu: bursts(20000, 40000), config })
+      const drop = log.find((c) => c.reason === 'thermal')!
+      const raise = log.find((c) => c.reason === 'raise' && c.at > drop.at)!
+      expect(state.dpr).toBe(2)
+      return raise.at - drop.at
+    }
+    const high20 = backAfter(config)
+    expect(high20).toBeGreaterThanOrEqual(20000)
+    expect(high20).toBeLessThan(30000)
+    expect(backAfter({ ...config, thermalDwellMs: 60000 })).toBeGreaterThanOrEqual(60000)
+  })
+
+  it('follows the display up at once when a window at its ceiling moves to a sharper one', () => {
+    const moved = (config: PacedDprConfig) => {
+      const state = createPacedDprState(1, pacedStartDpr(1, config), config)
+      const clock = { at: 1000 }
+      const log: PacedDprChange[] = []
+      sim(state, clock, log, { s: 5, kind: 'close', native: 1, config })
+      expect(state.dpr).toBe(1)
+      sim(state, clock, log, { s: 0.1, kind: 'close', native: 2, config })
+      return { state, clock, log }
+    }
+    const desk = moved(config)
+    expect(desk.state.dpr).toBe(2)
+    expect(desk.log[desk.log.length - 1].reason).toBe('ceiling')
+    // Without it (the low tier), a level a dwell.
+    const phone = moved({ ...config, riseWithDisplay: false })
+    expect(phone.state.dpr).toBe(1)
+    // A ratio under its ceiling stays where it is: 1.5 of 2 on a move to 3 (capped at 2), and a drop back to 1x snaps down.
+    const under = high()
+    sim(under.state, under.clock, under.log, { s: 6, kind: 'close', native: 2, gpu: fill(28), config })
+    const at = under.state.dpr
+    expect(at).toBeLessThan(2)
+    sim(under.state, under.clock, under.log, { s: 0.1, kind: 'close', native: 3, gpu: fill(28), config })
+    expect(under.state.dpr).toBe(at)
+    sim(desk.state, desk.clock, desk.log, { s: 0.1, kind: 'close', native: 1, config })
+    expect(desk.state.dpr).toBe(1)
+  })
+
   it('goes to 1x, the floor, where nothing above it fits', () => {
     const { state, clock, log } = high()
     sim(state, clock, log, { s: 10, kind: 'close', native: 2, gpu: fill(64), config })

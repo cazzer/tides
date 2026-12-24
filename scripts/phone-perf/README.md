@@ -62,9 +62,11 @@ No dependencies beyond Node 22 (built-in WebSocket) and `adb` on the PATH.
      share against the display's refresh (the phone's reported render rate,
      or `REFRESH_HZ`), long tasks;
    - **GPU ms**: `EXT_disjoint_timer_query_webgl2` when the GPU exposes it
-     (the Adreno 660 does not). If the app times frames itself (high tier,
-     AdaptivePixelRatio) the harness records the app's results rather than
-     nesting a query;
+     (the Adreno 660 does not). The app times no frames itself any more
+     (tides-kx6p.2); were it to, the harness would record the app's results
+     rather than nest a query. The reading counts the wait behind earlier
+     submissions (src/adaptive-dpr.ts), so it is only a frame's cost while
+     frames don't overlap;
    - **trace** (`TRACE_MS`, 4 s): CDP Tracing over the whole browser. Main
      thread busy time per frame split by self time into script, gc, compile,
      webgl, style-layout, paint-composite and other, plus the GPU process's

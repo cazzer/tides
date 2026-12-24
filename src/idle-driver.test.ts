@@ -183,4 +183,37 @@ describe("the paced dpr controller reads the driver's cap (sample.capped)", () =
     expect(state().count).toBe(0)
     stop()
   })
+
+  it('judges no frame before it is told the scene is ready (the high tier, tides-kx6p.2)', async () => {
+    const { runPaced } = await import('./renderers/AdaptivePixelRatio')
+    const { HIGH_TIER_PACED_DPR_CONFIG } = await import('./paced-dpr')
+    vi.stubGlobal('window', { devicePixelRatio: 2, location: { search: '' } })
+    const root = { viewport: { dpr: 2 }, setDpr: (dpr: number) => void (root.viewport.dpr = dpr) }
+    ;(window as unknown as { __dprctl: unknown }).__dprctl = { config: HIGH_TIER_PACED_DPR_CONFIG, mode: 'paced', state: null, changes: [] }
+    let ready = false
+    const stop = runPaced(() => root as never, HIGH_TIER_PACED_DPR_CONFIG, () => ready)
+    const state = () => (window as unknown as { __dprctl: { state: { dpr: number; count: number; kind: string | null } } }).__dprctl.state
+    let at = performance.now()
+    const frames = (n: number, ms: number) => {
+      for (let i = 0; i < n; i++) {
+        at += ms
+        for (const cb of effects.before) cb(at)
+        for (const cb of effects.after) cb(at)
+      }
+    }
+    // Three seconds of loading at 20 fps: enough to take 2x down, were they judged.
+    frames(60, 50)
+    expect(state().kind).toBeNull()
+    expect(state().count).toBe(0)
+    expect(root.viewport.dpr).toBe(2)
+    ready = true
+    // The first frame only starts the clock: the gap since the load isn't an interval.
+    frames(1, 900)
+    expect(state().kind).toBeNull()
+    frames(30, VSYNC)
+    expect(state().kind).not.toBeNull()
+    expect(state().count).toBeGreaterThan(20)
+    expect(root.viewport.dpr).toBe(2)
+    stop()
+  })
 })
