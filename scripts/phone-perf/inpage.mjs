@@ -227,7 +227,7 @@ async function probe() {
 
   // The harness's own GPU timer, only while the app runs none: a query from
   // R3F's global before-effect to its after-effect brackets one frame's
-  // draws, the way the app's own gpu-frame-timer does.
+  // draws, as the app's own timer did (tides-nlk, gone since tides-kx6p.2).
   const appTiming = () => performance.now() - pp.appQuerySeenAt < 1000
   const ownTimer = () => {
     const pending = []

@@ -1,11 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { addAfterEffect, addEffect, useThree, type RootState } from '@react-three/fiber'
-import type { WebGLRenderer } from 'three'
-import { createAdaptiveDprState, maxDpr, stepAdaptiveDpr, type AdaptiveDprState } from '../adaptive-dpr'
 import {
   createPacedDprState,
-  DEFAULT_PACED_DPR_CONFIG,
-  hasPacedTuning,
+  pacedDprDefaults,
   pacedDprSettled,
   pacedStartDpr,
   parsePacedDprConfig,
@@ -16,7 +13,6 @@ import {
   type PacedDprSample,
   type PacedDprState,
 } from '../paced-dpr'
-import { createGpuFrameTimer, type GpuFrameTimer } from './gpu-frame-timer'
 import { idleCapHeld, reportDprSettled } from '../idle-driver'
 import { isLowQuality } from '../quality'
 import { useStore } from '../store'
@@ -55,40 +51,23 @@ export function usePixelRatio(): number | undefined {
   return useSyncExternalStore(subscribe, () => published)
 }
 
-export type DprControllerMode = 'paced' | 'gpu' | 'fixed'
+export type DprControllerMode = 'paced' | 'fixed'
 
 /**
- * Which controller sets the ratio: ?dprctl=off or fixed:x pins it on either
- * tier; otherwise the low tier paces by rAF interval (paced-dpr.ts) and the
- * high tier times the GPU, or keeps R3F's default without the timer.
+ * Which controller sets the ratio: ?dprctl=off or fixed:x pins it;
+ * otherwise both tiers pace by rAF interval (paced-dpr.ts).
  */
-export function dprControllerMode({
-  low,
-  hasTimer,
-  config,
-}: {
-  low: boolean
-  hasTimer: boolean
-  config: PacedDprConfig | null
-}): DprControllerMode {
-  if (config && (config.off || config.fixed != null)) return 'fixed'
-  if (low) return 'paced'
-  return hasTimer ? 'gpu' : 'fixed'
+export function dprControllerMode(config: PacedDprConfig | null): DprControllerMode {
+  return config && (config.off || config.fixed != null) ? 'fixed' : 'paced'
 }
 
 /**
- * Lowers the canvas's pixel ratio while the GPU frame runs over budget and
- * raises it back when it fits (tides-nlk, adaptive-dpr.ts): flight and close
- * zoom are fill-bound and cost ~30 ms a frame at 2x on an M4 Pro, while the
- * system view costs 1.3 ms and keeps full resolution. That's the high tier;
- * the low tier (phones: no GPU timer) paces by rAF interval instead
- * (paced-dpr.ts, tides-0oi.13), and ?dprctl=off|fixed:x pins the ratio
+ * Lowers the canvas's pixel ratio while frames miss the display's pace and
+ * raises it back when they fit (paced-dpr.ts): flight and close zoom are
+ * fill-bound, while the system view costs 1.3 ms at 2x on an M4 Pro and
+ * keeps full resolution. Each tier has its own ceilings and floor
+ * (pacedDprDefaults), and ?dprctl=off|fixed:x pins the ratio
  * (dprControllerMode). Mount once in the root Canvas, outside the Views.
- *
- * Frames are timed with a GPU timer query from R3F's global before-effect to
- * its after-effect, around every root's and View's draws. Without the timer
- * extension nothing adapts: rAF intervals are quantized to vsync and include
- * CPU time, which no resolution change would fix.
  *
  * A new ratio is applied only in the before-effect, ahead of the frame's
  * draws: setDpr resizes the drawing buffer through gl.setSize, which clears
@@ -98,25 +77,15 @@ export function dprControllerMode({
  * setDpr back to [1, 2].
  */
 export function AdaptivePixelRatio(): null {
-  const gl = useThree((s) => s.gl)
   const get = useThree((s) => s.get)
   useEffect(() => {
-    const config = parsePacedDprConfig(window.location.search)
-    const low = isLowQuality()
-    const timer = low ? null : createGpuFrameTimer(gl.getContext() as WebGL2RenderingContext)
-    const mode = dprControllerMode({ low, hasTimer: timer != null, config })
+    const defaults = pacedDprDefaults(isLowQuality())
+    const config = parsePacedDprConfig(window.location.search, undefined, defaults)
+    const mode = dprControllerMode(config)
     window.__dprctl = config ? { config, mode, state: null, changes: [] } : undefined
-    if (import.meta.env.DEV && config && mode === 'gpu' && hasPacedTuning(config)) {
-      console.warn('[render] dprctl: the high tier times the GPU; tuning keys only apply to the low tier')
-    }
-    if (mode === 'paced') return runPaced(get, config ?? DEFAULT_PACED_DPR_CONFIG)
-    if (mode === 'gpu' && timer) return runGpuTimed(gl, get, timer)
-    timer?.dispose()
-    if (import.meta.env.DEV && !low && !config) {
-      console.info('[render] dpr fixed: no GPU timer (EXT_disjoint_timer_query_webgl2)')
-    }
+    if (mode === 'paced') return runPaced(get, config ?? defaults)
     return config?.fixed != null ? runFixed(get, config.fixed) : undefined
-  }, [gl, get])
+  }, [get])
   return null
 }
 
@@ -135,12 +104,12 @@ function runFixed(get: GetRoot, dpr: number): () => void {
 }
 
 /**
- * The low tier's controller: each frame's rAF interval and the CPU time of
+ * The controller: each frame's rAF interval and the CPU time of
  * the frame before it (from the global before-effect to the after-effect,
  * around every root's and View's useFrame and draws) go to stepPacedDpr.
  */
 export function runPaced(get: GetRoot, config: PacedDprConfig): () => void {
-  // At the highest ceiling: the first frame's view snaps it under its own (the system view at the display's ratio).
+  // At the highest ceiling: the first frame's view snaps it under its own (on the low tier, the system view at the display's ratio).
   const state = createPacedDprState(window.devicePixelRatio, pacedStartDpr(window.devicePixelRatio, config), config)
   const debug = window.__dprctl
   if (debug) debug.state = state
@@ -194,55 +163,5 @@ export function runPaced(get: GetRoot, config: PacedDprConfig): () => void {
     unsubscribeBefore()
     unsubscribeAfter()
     reportDprSettled(true)
-  }
-}
-
-function runGpuTimed(gl: WebGLRenderer, get: GetRoot, firstTimer: GpuFrameTimer): () => void {
-  let timer: GpuFrameTimer | null = firstTimer
-  let state: AdaptiveDprState = createAdaptiveDprState(maxDpr(window.devicePixelRatio), get().viewport.dpr)
-  let pending: number | null = null
-
-  const unsubscribeBefore = addEffect(() => {
-    if (pending != null) {
-      applyDpr(get, pending)
-      pending = null
-    }
-    timer?.begin(get().viewport.dpr)
-  })
-  const unsubscribeAfter = addAfterEffect(() => {
-    if (!timer) return
-    timer.end()
-    for (const { ms, tag } of timer.poll()) {
-      state = stepAdaptiveDpr(state, { at: performance.now(), ms, dpr: tag }, maxDpr(window.devicePixelRatio))
-      const current = get().viewport.dpr
-      if (state.dpr === current) {
-        pending = null
-        continue
-      }
-      if (pending !== state.dpr && import.meta.env.DEV) {
-        const decided = state.lastMedianMs == null ? '' : ` (median ${state.lastMedianMs.toFixed(1)} ms)`
-        console.info(`[render] dpr ${current} -> ${state.dpr}${decided}`)
-      }
-      pending = state.dpr
-    }
-  })
-
-  const canvas = gl.domElement
-  const onLost = () => {
-    timer?.dispose()
-    timer = null
-  }
-  const onRestored = () => {
-    timer = createGpuFrameTimer(gl.getContext() as WebGL2RenderingContext)
-  }
-  canvas.addEventListener('webglcontextlost', onLost)
-  canvas.addEventListener('webglcontextrestored', onRestored)
-  return () => {
-    unsubscribeBefore()
-    unsubscribeAfter()
-    canvas.removeEventListener('webglcontextlost', onLost)
-    canvas.removeEventListener('webglcontextrestored', onRestored)
-    timer?.dispose()
-    timer = null
   }
 }

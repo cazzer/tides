@@ -1,6 +1,8 @@
-// Paced pixel ratio for the low tier (tides-0oi.13). Phones have no GPU timer
-// (no EXT_disjoint_timer_query on the Adreno 660), so this reads the rAF
-// interval instead: a frame that fits the frame budget (1000 / targetHz)
+// Paced pixel ratio (tides-0oi.13), first the low tier's and since
+// tides-kx6p.2 the high tier's too (HIGH_TIER_PACED_DPR_CONFIG). Phones have
+// no GPU timer (no EXT_disjoint_timer_query on the Adreno 660), nor Safari
+// or Firefox, and where there is one its reading counts the wait behind the
+// frame before (adaptive-dpr.ts), so this reads the rAF interval instead: a frame that fits the frame budget (1000 / targetHz)
 // arrives within it, one that doesn't arrives a vsync or more later. The S21
 // baseline (tides-0oi.1) has ~9 ms of headroom in the system view and none at
 // close zoom, so the system view climbs toward the display's ratio (3 on the
@@ -133,6 +135,19 @@ export const DEFAULT_PACED_DPR_CONFIG: PacedDprConfig = {
   off: false,
 }
 
+/**
+ * The high tier's: the ceiling R3F gives a canvas (the display's ratio, at
+ * most 2) in every view, down to 1 for a GPU that can't draw a close view
+ * at more (tides-nlk: 31.8 ms at 2x was 8 ms at 1x). The rest as the low
+ * tier's: a frame is judged by whether it arrived within 1/60 s.
+ */
+export const HIGH_TIER_PACED_DPR_CONFIG: PacedDprConfig = { ...DEFAULT_PACED_DPR_CONFIG, floor: 1, systemMax: 2 }
+
+/** The tier's config with no ?dprctl=. */
+export function pacedDprDefaults(low: boolean): PacedDprConfig {
+  return low ? DEFAULT_PACED_DPR_CONFIG : HIGH_TIER_PACED_DPR_CONFIG
+}
+
 type NumericKey = Exclude<keyof PacedDprConfig, 'fixed' | 'off'>
 const INTEGER_KEYS = new Set(['minSamples', 'raiseMaxMisses', 'fastMinSamples'])
 
@@ -170,14 +185,18 @@ function warnInDev(message: string) {
 }
 
 /**
- * The URL's ?dprctl=key:val,... over the defaults (also `off` and
+ * The URL's ?dprctl=key:val,... over `defaults`, the tier's (also `off` and
  * `fixed:2.5`), or null when the URL has none. Values are clamped to RANGES;
  * unknown keys and unreadable values are skipped with a warning.
  */
-export function parsePacedDprConfig(search: string, warn: (message: string) => void = warnInDev): PacedDprConfig | null {
+export function parsePacedDprConfig(
+  search: string,
+  warn: (message: string) => void = warnInDev,
+  defaults: PacedDprConfig = DEFAULT_PACED_DPR_CONFIG,
+): PacedDprConfig | null {
   const raw = new URLSearchParams(search).get('dprctl')
   if (raw == null) return null
-  const config: PacedDprConfig = { ...DEFAULT_PACED_DPR_CONFIG }
+  const config: PacedDprConfig = { ...defaults }
   for (const part of raw.split(',')) {
     const token = part.trim()
     if (!token) continue
@@ -202,13 +221,6 @@ export function parsePacedDprConfig(search: string, warn: (message: string) => v
     config[key as NumericKey | 'fixed'] = INTEGER_KEYS.has(key) ? Math.round(clamped) : clamped
   }
   return config
-}
-
-/** True when the config sets anything only the paced controller reads (for a warning on the high tier). */
-export function hasPacedTuning(config: PacedDprConfig): boolean {
-  return (Object.keys(RANGES) as (NumericKey | 'fixed')[]).some(
-    (key) => key !== 'fixed' && config[key] !== DEFAULT_PACED_DPR_CONFIG[key],
-  )
 }
 
 /** The view the frame draws, from the store's flags (a demo wins over the rest). */

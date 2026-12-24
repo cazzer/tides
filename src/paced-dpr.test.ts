@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   createPacedDprState,
   DEFAULT_PACED_DPR_CONFIG,
-  hasPacedTuning,
+  HIGH_TIER_PACED_DPR_CONFIG,
+  pacedDprDefaults,
   pacedDprSettled,
   pacedStartDpr,
   parsePacedDprConfig,
@@ -764,28 +765,65 @@ describe('parsePacedDprConfig', () => {
   })
 })
 
-describe('hasPacedTuning', () => {
-  it('is true only for keys the paced controller reads', () => {
-    expect(hasPacedTuning(DEFAULT_PACED_DPR_CONFIG)).toBe(false)
-    expect(hasPacedTuning({ ...DEFAULT_PACED_DPR_CONFIG, fixed: 2 })).toBe(false)
-    expect(hasPacedTuning({ ...DEFAULT_PACED_DPR_CONFIG, targetHz: 30 })).toBe(true)
+describe('dprControllerMode', () => {
+  it('paces both tiers, with or without a ?dprctl= that tunes it', () => {
+    expect(dprControllerMode(null)).toBe('paced')
+    expect(dprControllerMode(DEFAULT_PACED_DPR_CONFIG)).toBe('paced')
+    expect(dprControllerMode(HIGH_TIER_PACED_DPR_CONFIG)).toBe('paced')
+  })
+
+  it('fixes the ratio under dprctl=off or fixed:x', () => {
+    expect(dprControllerMode({ ...DEFAULT_PACED_DPR_CONFIG, off: true })).toBe('fixed')
+    expect(dprControllerMode({ ...HIGH_TIER_PACED_DPR_CONFIG, fixed: 3 })).toBe('fixed')
   })
 })
 
-describe('dprControllerMode', () => {
-  it('paces the low tier and keeps the GPU timer path on high', () => {
-    expect(dprControllerMode({ low: true, hasTimer: false, config: null })).toBe('paced')
-    expect(dprControllerMode({ low: true, hasTimer: true, config: null })).toBe('paced')
-    expect(dprControllerMode({ low: false, hasTimer: true, config: null })).toBe('gpu')
-    expect(dprControllerMode({ low: false, hasTimer: false, config: null })).toBe('fixed')
+describe('the high tier (tides-kx6p.2)', () => {
+  const config = HIGH_TIER_PACED_DPR_CONFIG
+  const high = () => ({ state: createPacedDprState(2, pacedStartDpr(2, config), config), clock: { at: 1000 }, log: [] as PacedDprChange[] })
+  /** Fill-bound: the cost at 2x scaled by pixel count. */
+  const fill = (msAt2: number) => (dpr: number) => msAt2 * (dpr / 2) ** 2
+
+  it('has its own defaults, which a ?dprctl= tunes', () => {
+    expect(pacedDprDefaults(true)).toBe(DEFAULT_PACED_DPR_CONFIG)
+    expect(pacedDprDefaults(false)).toBe(config)
+    expect(pacedStartDpr(2, config)).toBe(2)
+    expect(pacedStartDpr(3, config)).toBe(2)
+    expect(parsePacedDprConfig('?dprctl=targetHz:120', () => {}, config)).toEqual({ ...config, targetHz: 120 })
   })
 
-  it('fixes the ratio under dprctl=off or fixed:x on either tier', () => {
-    const off = { ...DEFAULT_PACED_DPR_CONFIG, off: true }
-    const fixed = { ...DEFAULT_PACED_DPR_CONFIG, fixed: 3 }
-    expect(dprControllerMode({ low: true, hasTimer: false, config: off })).toBe('fixed')
-    expect(dprControllerMode({ low: true, hasTimer: false, config: fixed })).toBe('fixed')
-    expect(dprControllerMode({ low: false, hasTimer: true, config: fixed })).toBe('fixed')
-    expect(dprControllerMode({ low: true, hasTimer: false, config: DEFAULT_PACED_DPR_CONFIG })).toBe('paced')
+  it('keeps 2x in every view that fits the frame, at 60 Hz and at 120', () => {
+    // 150 km over Arizona on an M4 Pro: 13.4 ms at 2x, which the GPU timer
+    // read as 18 to 35 ms and took to 1x.
+    for (const vsync of [VSYNC, 1000 / 120]) {
+      for (const kind of ['system', 'close', 'ship'] as const) {
+        const { state, clock, log } = high()
+        sim(state, clock, log, { s: 120, kind, native: 2, vsync: () => vsync, gpu: fill(13.4), config })
+        expect(state.dpr).toBe(2)
+        expect(log.filter((c) => c.from !== c.to)).toEqual([])
+      }
+    }
+  })
+
+  it('takes a GPU that draws 2x in 40 ms down to where it fits, within 6 s, and holds there', () => {
+    // 40 ms at 2x: 30.6 at 1.75, 22.5 at 1.5 (two vsyncs still), 15.6 at 1.25.
+    const { state, clock, log } = high()
+    sim(state, clock, log, { s: 6, kind: 'close', native: 2, gpu: fill(40), config })
+    expect(state.dpr).toBe(1.25)
+    const settled = log.length
+    sim(state, clock, log, { s: 300, kind: 'close', native: 2, gpu: fill(40), config })
+    expect(state.dpr).toBe(1.25)
+    // A try at 1.5 now and then, each twice as long after the last, up to about a minute.
+    const tries = log.slice(settled).filter((c) => c.reason === 'raise')
+    expect(tries.length).toBeLessThanOrEqual(7)
+    const gaps = tries.slice(1).map((c, i) => c.at - tries[i].at)
+    expect(gaps[0]).toBeGreaterThan(2 * config.raiseDwellMs)
+    expect(gaps[gaps.length - 1]).toBeGreaterThan(config.dwellCapMs)
+  })
+
+  it('goes to 1x, the floor, where nothing above it fits', () => {
+    const { state, clock, log } = high()
+    sim(state, clock, log, { s: 10, kind: 'close', native: 2, gpu: fill(64), config })
+    expect(state.dpr).toBe(1)
   })
 })
